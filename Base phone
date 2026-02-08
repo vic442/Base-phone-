@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+import "@openzeppelin/contracts/access/Ownable.sol";
+
+/**
+ * @title TheFirstPhone
+ * @dev Maps phone number hashes to Base wallet addresses for mobile-first payments.
+ */
+contract BasePhone is Ownable {
+    // Mapping of keccak256(phoneNumber) to wallet address
+    mapping(bytes32 => address) public phoneToWallet;
+    mapping(address => bytes32) public walletToPhone;
+
+    event PhoneRegistered(address indexed user, bytes32 indexed phoneHash);
+    event TransferToPhone(address indexed from, bytes32 indexed toPhoneHash, uint256 amount);
+
+    constructor() Ownable(msg.sender) {}
+
+    /**
+     * @dev Register your phone hash. 
+     * Hashing (e.g., SHA-256) should be done off-chain to protect your number.
+     */
+    function registerPhone(bytes32 _phoneHash) external {
+        require(phoneToWallet[_phoneHash] == address(0), "Phone already registered");
+        
+        phoneToWallet[_phoneHash] = msg.sender;
+        walletToPhone[msg.sender] = _phoneHash;
+
+        emit PhoneRegistered(msg.sender, _phoneHash);
+    }
+
+    /**
+     * @dev Send ETH to a phone number hash directly.
+     */
+    function sendToPhone(bytes32 _phoneHash) external payable {
+        address recipient = phoneToWallet[_phoneHash];
+        require(recipient != address(0), "Phone not registered on Base");
+        require(msg.value > 0, "Must send some ETH");
+
+        (bool success, ) = payable(recipient).call{value: msg.value}("");
+        require(success, "Transfer failed");
+
+        emit TransferToPhone(msg.sender, _phoneHash, msg.value);
+    }
+}
